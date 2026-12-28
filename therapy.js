@@ -15,7 +15,9 @@ const DOMAIN={
   loud:{label:'Giảm cường độ (dB, cùng thiết bị)',cuts:[2,4,6,10],hi:true},
   mpt:{label:'Thời gian phát âm tối đa – MPT (giây)',cuts:[15,12,9,6],hi:false},
   range:{label:'Biên độ cao độ (bán cung)',cuts:[20,15,10,6],hi:false},
-  vhi:{label:'VHI-10 (điểm)',cuts:[12,18,25,32],hi:true}};
+  vhi:{label:'VHI-10 (điểm)',cuts:[12,18,25,32],hi:true},
+  f0i:{label:'Giảm F0 của /i/ (%) – nguyên âm cao',cuts:[5,10,15,25],hi:true},
+  vsa:{label:'Thu hẹp diện tích nguyên âm F1–F2 (%)',cuts:[10,20,30,45],hi:true}};
 const GRADES=['Độ 0 · Không thay đổi','Độ 1 · Nhẹ','Độ 2 · Trung bình','Độ 3 · Nặng','Độ 4 · Rất nặng'];
 /* m: {f0shift,f0sd,loud,mpt,range,vhi,f0dir,sym:{...},days} */
 function assessCore(m){
@@ -28,10 +30,10 @@ function assessCore(m){
   const G=k=>doms.find(d=>d.k===k)?.g??0,has=k=>doms.some(d=>d.k===k);
   const rln=G('mpt')*2+G('loud')*1.5+G('f0sd')*1.5+(s.breathy?3:0)+(s.aspiration?4:0)+(s.weakCough?2:0)+(s.stridor?4:0);
   const rlnMax=(has('mpt')?8:0)+(has('loud')?6:0)+(has('f0sd')?6:0)+13;
-  const eb=G('range')*2+(m.f0dir<0?G('f0shift')*1.5:0)+(s.highPitch?4:0)+(s.fatigue?2:0)+(s.projection?2:0);
-  const ebMax=(has('range')?8:0)+(has('f0shift')?6:0)+8;
-  const nn=(m.days!=null&&m.days<=14?3:0)+(grade<=2?2:0)+(s.tight?3:0)+(s.improving?3:0)+(s.neckPain?1:0);
-  const nnMax=12;
+  const eb=G('range')*2+G('f0i')*2+(m.f0dir<0?G('f0shift')*1.5:0)+(s.highPitch?4:0)+(s.fatigue?2:0)+(s.projection?2:0);
+  const ebMax=(has('range')?8:0)+(has('f0i')?8:0)+(has('f0shift')?6:0)+8;
+  const nn=G('vsa')*1.5+(m.days!=null&&m.days<=14?3:0)+(grade<=2?2:0)+(s.tight?3:0)+(s.improving?3:0)+(s.neckPain?1:0);
+  const nnMax=12+(has('vsa')?6:0);
   const pattern=[{k:'RLN',name:'Thần kinh thanh quản quặt ngược (RLN) – liệt/yếu dây thanh',v:rln/rlnMax},
     {k:'EBSLN',name:'Nhánh ngoài thần kinh thanh quản trên (EBSLN) – cơ nhẫn giáp',v:eb/ebMax},
     {k:'NN',name:'Không do thần kinh (đặt nội khí quản, phù nề, dính/cơ trước khí quản, cơ năng)',v:nn/nnMax}].sort((a,b)=>b.v-a.v);
@@ -104,7 +106,7 @@ function collect(){const m={sym:symState(),days:daysPost()},sh=[],sd=[],ld=[],di
     if(a.sdF0&&b.sdF0)sd.push(b.sdF0/a.sdF0);if(a.meanDb!=null&&b.meanDb!=null)ld.push(a.meanDb-b.meanDb)}
   if(sh.length){m.f0shift=avg(sh);m.f0dir=Math.sign(avg(dirs))}if(sd.length)m.f0sd=avg(sd);if(ld.length)m.loud=Math.max(0,avg(ld));
   const p=extra.post.mpt!=null?extra.post:extra[ph()];if(p.mpt!=null)m.mpt=p.mpt;if(p.range!=null)m.range=p.range;
-  if(vhiTouched)m.vhi=vhiSum();return m}
+  if(vhiTouched)m.vhi=vhiSum();if(typeof formantMetrics==='function'){const fm=formantMetrics();if(fm.f0iDrop!=null)m.f0i=fm.f0iDrop;if(fm.vsa!=null)m.vsa=fm.vsa}return m}
 let lastAssess=null;
 $('assessBtn').onclick=()=>{const m=collect(),r=assessCore(m),o=$('assessOut');lastAssess={m,r};
   if(!r.ok){o.innerHTML=`<div class="alert">${r.msg}</div>`;return}
@@ -117,7 +119,7 @@ $('assessBtn').onclick=()=>{const m=collect(),r=assessCore(m),o=$('assessOut');l
   ${r.pattern.map(p=>`<div class="hbar"><span>${p.name}</span><span class="track"><i style="width:${Math.round(p.v*100)}%"></i></span><span>${Math.round(p.v*100)}%</span></div>`).join('')}
   <p>${r.changed?(pr.v<.25?'Mẫu hình chưa đặc hiệu.':`Mẫu hình nghiêng về <b>${pr.name}</b>.`)+' Đề nghị <b>nội soi thanh quản</b> để đánh giá vận động dây thanh'+(pr.k==='EBSLN'?' (chú ý nghiêng thanh môn, dây thanh chùng khi phát âm cao; cân nhắc EMG cơ nhẫn giáp)':pr.k==='RLN'?' (bất động/giảm vận động dây thanh một bên, khe hở thanh môn khi phát âm)':'')+'.':'Tiếp tục theo dõi định kỳ (1 tuần, 1, 3, 6 tháng).'}</p>
   ${r.red?'<div class="alert">⚠ Có triệu chứng cảnh báo — ưu tiên khám chuyên khoa trước khi tập.</div>':''}
-  <small class="muted">Thuật toán quy tắc thử nghiệm: mỗi nhóm đo được chia 0–4 theo ngưỡng tham khảo (MPT, VHI-10, biên độ cao độ, ΔF0, SD F0, cường độ); cấp chung = max(làm tròn trung bình, cấp cao nhất − 1). Chưa kiểm định độ nhạy/độ đặc hiệu.</small>`;
+  <small class="muted">Thuật toán quy tắc thử nghiệm: mỗi nhóm đo được chia 0–4 theo ngưỡng tham khảo (MPT, VHI-10, biên độ cao độ, ΔF0, F0 /i/, SD F0, cường độ, diện tích nguyên âm F1–F2); cấp chung = max(làm tròn trung bình, cấp cao nhất − 1). Chưa kiểm định độ nhạy/độ đặc hiệu.</small>`;
   buildPlan()};
 
 /* ---------- Lưu trữ cục bộ theo mã ---------- */
